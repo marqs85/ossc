@@ -1,5 +1,5 @@
 //
-// Copyright (C) 2019-2023  Markus Hiienkari <mhiienka@niksula.hut.fi>
+// Copyright (C) 2019-2026  Markus Hiienkari <mhiienka@niksula.hut.fi>
 //
 // This file is part of Open Source Scan Converter project.
 //
@@ -58,6 +58,7 @@ module scanconverter (
     output [7:0] B_o,
     output HSYNC_o,
     output VSYNC_o,
+    output CSYNC_o,
     output DE_o,
     output [11:0] xpos_o,
     output [10:0] ypos_o,
@@ -105,8 +106,8 @@ localparam PP_SHMASK_END        = PP_SHMASK_START + PP_SHMASK_LENGTH;
 localparam PP_Y_CALC_START      = PP_SRCSEL_END;
 localparam PP_Y_CALC_LENGTH     = 2;
 localparam PP_Y_CALC_END        = PP_Y_CALC_START + PP_Y_CALC_LENGTH;
-localparam PP_SLGEN_START       = PP_Y_CALC_END;
-localparam PP_SLGEN_LENGTH      = 5;
+localparam PP_SLGEN_START       = PP_Y_CALC_END-1;
+localparam PP_SLGEN_LENGTH      = 6;
 localparam PP_SLGEN_END         = PP_SLGEN_START + PP_SLGEN_LENGTH;
 localparam PP_TP_START          = PP_SLGEN_END;
 localparam PP_TP_LENGTH         = 1;
@@ -157,7 +158,7 @@ wire [2:0] MISC_MASK_COLOR = misc_config[6:4];
 wire MISC_LM_DEINT_MODE = 1'b0;
 wire MISC_NIR_EVEN_OFFSET = 1'b0;
 wire [3:0] MISC_BFI_STR = 4'h0;
-wire MISC_BFI_ENABLE = 1'b0;
+wire [3:0] MISC_BFI_THOLD = 4'hf;
 wire MISC_SHMASK_ENABLE = misc_config[15];
 wire [3:0] MISC_SHMASK_IV_X = misc_config[19:16];
 wire [3:0] MISC_SHMASK_IV_Y = misc_config[23:20];
@@ -173,9 +174,8 @@ wire [11:0] LT_BOX_X_STOP  = (lt_mode == `LT_POS_TOPLEFT) ? (H_ACTIVE/`LT_WIDTH_
 wire [11:0] LT_BOX_Y_START = (lt_mode == `LT_POS_TOPLEFT) ? 0 : ((lt_mode == `LT_POS_CENTER) ? ((V_ACTIVE/2'h2)-(V_ACTIVE/(`LT_HEIGHT_DIV*2'h2))) : (V_ACTIVE-(V_ACTIVE/`LT_HEIGHT_DIV)));
 wire [11:0] LT_BOX_Y_STOP  = (lt_mode == `LT_POS_TOPLEFT) ? (V_ACTIVE/`LT_HEIGHT_DIV) : ((lt_mode == `LT_POS_CENTER) ? ((V_ACTIVE/2'h2)+(V_ACTIVE/(`LT_HEIGHT_DIV*2'h2))) : V_ACTIVE);
 
-
-reg frame_change_sync1_reg, frame_change_sync2_reg, frame_change_prev, frame_change_resync;
-wire frame_change = frame_change_sync2_reg;
+reg frame_change_sync1_reg, frame_change_sync2_reg, frame_change_sync3_reg, frame_change_resync;
+reg VSYNC_sync1_reg, VSYNC_sync2_reg, VSYNC_sync3_reg, field_change_det;
 
 reg [11:0] h_cnt;
 reg [10:0] v_cnt;
@@ -189,13 +189,13 @@ reg [10:0] ypos_lb, ypos_lb_next;
 reg [3:0] x_ctr;
 reg [3:0] y_ctr;
 reg line_id;
-reg ypos_pp_init;
+reg ypos_pp_init, ypos_lb_repeatfirst;
 
 reg sl_method;
-reg [3:0] sl_str;
+reg [3:0] sl_str, sl_str_q;
 reg [7:0] sl_str_thold, Y_sl_str, R_sl_str, G_sl_str, B_sl_str;
 wire [7:0] R_sl_mult, G_sl_mult, B_sl_mult;
-wire bfi_frame;
+reg [3:0] bfi_frame_ctr;
 
 reg [8:0] Y_rb_tmp;
 reg [9:0] Y;
@@ -214,6 +214,7 @@ reg [7:0] G_pp[PP_SRCSEL_END:PP_PL_END] /* synthesis ramstyle = "logic" */;
 reg [7:0] B_pp[PP_SRCSEL_END:PP_PL_END] /* synthesis ramstyle = "logic" */;
 reg HSYNC_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
 reg VSYNC_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
+reg CSYNC_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
 reg DE_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
 reg [11:0] xpos_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
 reg [10:0] ypos_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
@@ -226,6 +227,7 @@ reg [2:0] y_ctr_sl_pp[PP_PL_START:PP_SLGEN_START] /* synthesis ramstyle = "logic
 assign PCLK_o = PCLK_OUT_i;
 
 
+// SLGEN cycle 2
 lpm_mult_8x5_9 Y_sl_hybr_ref_pre_u
 (
     .clock(PCLK_OUT_i),
@@ -236,76 +238,79 @@ lpm_mult_8x5_9 Y_sl_hybr_ref_pre_u
 lpm_mult_8x5_9 R_sl_hybr_ref_pre_u
 (
     .clock(PCLK_OUT_i),
-    .dataa(R_pp[PP_SLGEN_START]),
+    .dataa(R_pp[PP_SLGEN_START+1]),
     .datab(SL_HYBRSTR),
     .result(R_sl_hybr_ref_pre)
 );
 lpm_mult_8x5_9 G_sl_hybr_ref_pre_u
 (
     .clock(PCLK_OUT_i),
-    .dataa(G_pp[PP_SLGEN_START]),
+    .dataa(G_pp[PP_SLGEN_START+1]),
     .datab(SL_HYBRSTR),
     .result(G_sl_hybr_ref_pre)
 );
 lpm_mult_8x5_9 B_sl_hybr_ref_pre_u
 (
     .clock(PCLK_OUT_i),
-    .dataa(B_pp[PP_SLGEN_START]),
+    .dataa(B_pp[PP_SLGEN_START+1]),
     .datab(SL_HYBRSTR),
     .result(B_sl_hybr_ref_pre)
 );
 
+// SLGEN cycle 3
 lpm_mult_8x5_9 Y_sl_hybr_ref_u
 (
     .clock(PCLK_OUT_i),
     .dataa(Y_sl_hybr_ref_pre[8:1]),
-    .datab({sl_str, 1'b0}),
+    .datab({sl_str_q, 1'b0}),
     .result(Y_sl_hybr_ref)
 );
 lpm_mult_8x5_9 R_sl_hybr_ref_u
 (
     .clock(PCLK_OUT_i),
     .dataa(R_sl_hybr_ref_pre[8:1]),
-    .datab({sl_str, 1'b0}),
+    .datab({sl_str_q, 1'b0}),
     .result(R_sl_hybr_ref)
 );
 lpm_mult_8x5_9 G_sl_hybr_ref_u
 (
     .clock(PCLK_OUT_i),
     .dataa(G_sl_hybr_ref_pre[8:1]),
-    .datab({sl_str, 1'b0}),
+    .datab({sl_str_q, 1'b0}),
     .result(G_sl_hybr_ref)
 );
 lpm_mult_8x5_9 B_sl_hybr_ref_u
 (
     .clock(PCLK_OUT_i),
     .dataa(B_sl_hybr_ref_pre[8:1]),
-    .datab({sl_str, 1'b0}),
+    .datab({sl_str_q, 1'b0}),
     .result(B_sl_hybr_ref)
 );
 
+// SLGEN cycle 5
 lpm_mult_sl R_sl_mult_u
 (
     .clock(PCLK_OUT_i),
-    .dataa(R_pp[PP_SLGEN_START+3]),
+    .dataa(R_pp[PP_SLGEN_START+4]),
     .datab(~Y_sl_str),
     .result(R_sl_mult)
 );
 lpm_mult_sl G_sl_mult_u
 (
     .clock(PCLK_OUT_i),
-    .dataa(G_pp[PP_SLGEN_START+3]),
+    .dataa(G_pp[PP_SLGEN_START+4]),
     .datab(~Y_sl_str),
     .result(G_sl_mult)
 );
 lpm_mult_sl B_sl_mult_u
 (
     .clock(PCLK_OUT_i),
-    .dataa(B_pp[PP_SLGEN_START+3]),
+    .dataa(B_pp[PP_SLGEN_START+4]),
     .datab(~Y_sl_str),
     .result(B_sl_mult)
 );
 
+// SHMASK cycle 2
 lpm_mult_8x5_9 R_shmask_mult_u
 (
     .clock(PCLK_OUT_i),
@@ -381,21 +386,30 @@ videogen vg0 (
 always @(posedge PCLK_OUT_i) begin
     frame_change_sync1_reg <= frame_change_i;
     frame_change_sync2_reg <= frame_change_sync1_reg;
-    frame_change_prev <= frame_change_sync2_reg;
+    frame_change_sync3_reg <= frame_change_sync2_reg;
 
-    frame_change_resync <= ~frame_change_prev & frame_change & ~(((v_cnt == V_STARTLINE_PREV) & (h_cnt > H_TOTAL-128)) | ((v_cnt == V_STARTLINE) & (h_cnt < 128)));
+    frame_change_resync <= ~frame_change_sync3_reg & frame_change_sync2_reg & ~(((v_cnt == V_STARTLINE_PREV) & (h_cnt > H_TOTAL-128)) | ((v_cnt == V_STARTLINE) & (h_cnt < 128)));
+end
+
+// For field change detection
+always @(posedge PCLK_OUT_i) begin
+    VSYNC_sync1_reg <= VSYNC_i;
+    VSYNC_sync2_reg <= VSYNC_sync1_reg;
+    VSYNC_sync3_reg <= VSYNC_sync2_reg;
 end
 
 // H/V counters
 always @(posedge PCLK_OUT_i) begin
     if (ext_sync_mode & ext_frame_change_i) begin
-        h_cnt <= PP_SRCSEL_START; // compensate pipeline delays
+        h_cnt <= PP_SRCSEL_START+1; // compensate pipeline delays
         v_cnt <= 0;
-        bfi_frame <= bfi_frame ^ 1'b1;
+        bfi_frame_ctr <= field_change_det ? 0 : bfi_frame_ctr + 1'b1;
+        field_change_det <= 1'b0;
+        resync_strobe <= ~((v_cnt == 0) & (h_cnt == PP_SRCSEL_START));
     end else if (~ext_sync_mode & frame_change_resync) begin
         h_cnt <= 0;
         v_cnt <= V_STARTLINE;
-        bfi_frame <= 0;
+        bfi_frame_ctr <= 0;
         src_fid <= (~interlaced_in_i | (V_STARTLINE < (V_TOTAL/2))) ? FID_ODD : FID_EVEN;
         dst_fid <= (~V_INTERLACED | (V_STARTLINE < (V_TOTAL/2))) ? FID_ODD : FID_EVEN;
         resync_strobe <= 1'b1;
@@ -409,17 +423,20 @@ always @(posedge PCLK_OUT_i) begin
                 v_avidstart <= (V_SYNCLEN+V_BACKPORCH-1'b1 == 0);
                 src_fid <= interlaced_in_i ? (src_fid ^ 1'b1) : FID_ODD;
                 dst_fid <= V_INTERLACED ? (dst_fid ^ 1'b1) : FID_ODD;
-                resync_strobe <= 1'b0;
             end else begin
                 v_cnt <= v_cnt + 1'b1;
                 v_avidstart <= (v_cnt == V_SYNCLEN+V_BACKPORCH-2'h2);
             end
             h_cnt <= 0;
             h_avidstart <= 1'b0;
+            resync_strobe <= 1'b0;
         end else begin
             h_cnt <= h_cnt + 1'b1;
             h_avidstart <= (h_cnt == H_SYNCLEN+H_BACKPORCH-1'b1);
         end
+
+        if (VSYNC_sync3_reg & ~VSYNC_sync2_reg)
+            field_change_det <= 1'b1;
     end
 end
 
@@ -434,13 +451,14 @@ end
 // |          |          |         | SRCSEL  |         |         |         |         |         |         |         |         |
 // |          | SHM_BUF  | SHM_BUF | SHMASK  | SHMASK  | SHMASK  |         |         |         |         |         |         |
 // |          |          |         |         |    Y    |    Y    |         |         |         |         |         |         |
-// |          |          |         |         |         |         |  SLGEN  |  SLGEN  |  SLGEN  |  SLGEN  |  SLGEN  |         |
+// |          |          |         |         |         |  SLGEN  |  SLGEN  |  SLGEN  |  SLGEN  |  SLGEN  |  SLGEN  |         |
 // |          |          |         |         |         |         |         |         |         |         |         |    TP   |
 
 
 // Pipeline stage 1
 always @(posedge PCLK_OUT_i) begin
     HSYNC_pp[1] <= (h_cnt < H_SYNCLEN) ? 1'b0 : 1'b1;
+    CSYNC_pp[1] <= (h_cnt < H_TOTAL-H_SYNCLEN) ? 1'b0 : 1'b1; // Csync during VSYNC
     if (dst_fid == FID_ODD)
         VSYNC_pp[1] <= ((v_cnt < V_SYNCLEN) | ((v_cnt == V_TOTAL) & (h_cnt >= (H_TOTAL/2)))) ? 1'b0 : 1'b1;
     else
@@ -453,21 +471,25 @@ always @(posedge PCLK_OUT_i) begin
             ypos_pp[1] <= 11'(-1);
             ypos_pp_init <= 1'b1;
             // Bob deinterlace adjusts linebuf start position and y_ctr for even source fields if
-            // output is progressive mode. Noninterlace restore as raw output mode is an exception
-            // which ignores LM deinterlace mode setting.
+            // output is progressive mode (first line is also repeated to avoid masking of missing data).
+            // Noninterlace restore as raw output mode is an exception which ignores LM deinterlace mode setting.
             if (~ext_sync_mode & ~MISC_LM_DEINT_MODE & (Y_RPT > 0) & ~V_INTERLACED & (src_fid == FID_EVEN)) begin
-                ypos_lb_next <= 11'(Y_START_LB) - 1'b1;
+                ypos_lb_next <= 11'(Y_START_LB);
+                ypos_lb_repeatfirst <= 1'b1;
                 y_ctr <= ((Y_RPT+1'b1) >> 1);
                 y_ctr_sl_pp[1] <= SL_BOB_ALTERN ? ((Y_RPT+1'b1) >> 1) : '0;
             end else begin
-                if (Y_SKIP & (dst_fid == FID_EVEN)) begin
-                    // Linedrop mode and output interlaced
-                    ypos_lb_next <= 11'(Y_START_LB) + 1'b1;
+                if ((Y_SKIP > 0) & (dst_fid == FID_EVEN)) begin
+                    // Linedrop mode with output interlaced
+                    ypos_lb_next <= 11'(Y_START_LB) + Y_SKIP;
+                    ypos_lb_repeatfirst <= 1'b0;
                 end else if ((((Y_RPT == 0) & ~V_INTERLACED) | ((Y_RPT > 0) & MISC_LM_DEINT_MODE)) & (src_fid == FID_EVEN)) begin
                     // Adjust even field Y-offset for noninterlace restore
-                    ypos_lb_next <= 11'(Y_START_LB) - MISC_NIR_EVEN_OFFSET;
+                    ypos_lb_next <= 11'(Y_START_LB);
+                    ypos_lb_repeatfirst <= MISC_NIR_EVEN_OFFSET;
                 end else begin
                     ypos_lb_next <= 11'(Y_START_LB);
+                    ypos_lb_repeatfirst <= 1'b0;
                 end
                 y_ctr <= 0;
                 y_ctr_sl_pp[1] <= 0;
@@ -478,11 +500,15 @@ always @(posedge PCLK_OUT_i) begin
             if (ypos_pp[1] != V_ACTIVE) begin
                 ypos_pp[1] <= ypos_pp[1] + 1'b1;
 
-                if (ypos_pp_init | (y_ctr == Y_RPT) | Y_SKIP) begin
+                if (ypos_pp_init | (y_ctr == Y_RPT) | (Y_SKIP > 0)) begin
+                    if (ypos_lb_repeatfirst & (ypos_lb_next < (NUM_LINE_BUFFERS/2))) begin
+                        ypos_lb_repeatfirst <= 1'b0;
+                    end else begin
                     if ((ypos_lb_next >= NUM_LINE_BUFFERS-Y_STEP) & (ypos_lb_next < NUM_LINE_BUFFERS))
                         ypos_lb_next <= ypos_lb_next + Y_STEP - NUM_LINE_BUFFERS;
                     else
                         ypos_lb_next <= ypos_lb_next + Y_STEP;
+                    end
                     ypos_lb <= ypos_lb_next;
                     line_id <= ~line_id;
                     ypos_pp_init <= 1'b0;
@@ -526,6 +552,7 @@ always @(posedge PCLK_OUT_i) begin
     for(pp_idx = PP_PL_START+1; pp_idx <= PP_PL_END; pp_idx = pp_idx+1) begin
         HSYNC_pp[pp_idx] <= HSYNC_pp[pp_idx-1];
         VSYNC_pp[pp_idx] <= VSYNC_pp[pp_idx-1];
+        CSYNC_pp[pp_idx] <= CSYNC_pp[pp_idx-1];
         DE_pp[pp_idx] <= DE_pp[pp_idx-1];
         xpos_pp[pp_idx] <= xpos_pp[pp_idx-1];
         ypos_pp[pp_idx] <= ypos_pp[pp_idx-1];
@@ -540,6 +567,8 @@ always @(posedge PCLK_OUT_i) begin
         G_pp[pp_idx] <= G_pp[pp_idx-1];
         B_pp[pp_idx] <= B_pp[pp_idx-1];
     end
+    // XOR-Csync generation with falling edge alignment
+    CSYNC_pp[2] <= VSYNC_pp[1] ? HSYNC_pp[1] : CSYNC_pp[1];
 
     /* ---------- Mask / Latency tester overlay enable calculation (1 cycle) ---------- */
     if (($signed({1'b0, xpos_pp[PP_MASK_START]}) >= X_OFFSET) &
@@ -588,8 +617,8 @@ always @(posedge PCLK_OUT_i) begin
     G_pp[PP_SHMASK_END] <= MISC_SHMASK_ENABLE ? (G_shmask_mult[8] ? 8'hff : G_shmask_mult[7:0]) : G_pp[PP_SHMASK_START+2];
     B_pp[PP_SHMASK_END] <= MISC_SHMASK_ENABLE ? (B_shmask_mult[8] ? 8'hff : B_shmask_mult[7:0]) : B_pp[PP_SHMASK_START+2];
 
-    /* ---------- Scanline generation (5 cycles) ---------- */
-    if (MISC_BFI_ENABLE & bfi_frame) begin
+    /* ---------- Scanline generation (6 cycles) ---------- */
+    if (bfi_frame_ctr > MISC_BFI_THOLD) begin
         sl_str <= MISC_BFI_STR;
         sl_method <= 1'b1;
         draw_sl_pp[PP_SLGEN_START+1] <= 1'b1;
@@ -609,24 +638,28 @@ always @(posedge PCLK_OUT_i) begin
     end
 
     // Cycle 2
-    sl_str_thold <= ((sl_str+8'h01)<<4)-1'b1;
+    // register inferred in DSP block (sl_hybr_ref), avoid critical timing path due to routing delays
+    sl_str_q <= sl_str;
 
     // Cycle 3
+    sl_str_thold <= ((sl_str_q+8'h01)<<4)-1'b1;
+
+    // Cycle 4
     Y_sl_str <= ({1'b0, sl_str_thold} < Y_sl_hybr_ref) ? 8'h0 : sl_str_thold - Y_sl_hybr_ref[7:0];
     R_sl_str <= ({1'b0, sl_str_thold} < R_sl_hybr_ref) ? 8'h0 : sl_str_thold - R_sl_hybr_ref[7:0];
     G_sl_str <= ({1'b0, sl_str_thold} < G_sl_hybr_ref) ? 8'h0 : sl_str_thold - G_sl_hybr_ref[7:0];
     B_sl_str <= ({1'b0, sl_str_thold} < B_sl_hybr_ref) ? 8'h0 : sl_str_thold - B_sl_hybr_ref[7:0];
 
-    // Cycle 4
-    // store subtraction based scanlined RGB into pipeline registers
-    R_pp[PP_SLGEN_START+4] <= draw_sl_pp[PP_SLGEN_START+3] ? ((R_pp[PP_SLGEN_START+3] > R_sl_str) ? (R_pp[PP_SLGEN_START+3] - R_sl_str) : 8'h00) : R_pp[PP_SLGEN_START+3];
-    G_pp[PP_SLGEN_START+4] <= draw_sl_pp[PP_SLGEN_START+3] ? ((G_pp[PP_SLGEN_START+3] > G_sl_str) ? (G_pp[PP_SLGEN_START+3] - G_sl_str) : 8'h00) : G_pp[PP_SLGEN_START+3];
-    B_pp[PP_SLGEN_START+4] <= draw_sl_pp[PP_SLGEN_START+3] ? ((B_pp[PP_SLGEN_START+3] > B_sl_str) ? (B_pp[PP_SLGEN_START+3] - B_sl_str) : 8'h00) : B_pp[PP_SLGEN_START+3];
-
     // Cycle 5
-    R_pp[PP_SLGEN_END] <= (draw_sl_pp[PP_SLGEN_START+4] & sl_method) ? R_sl_mult : R_pp[PP_SLGEN_START+4];
-    G_pp[PP_SLGEN_END] <= (draw_sl_pp[PP_SLGEN_START+4] & sl_method) ? G_sl_mult : G_pp[PP_SLGEN_START+4];
-    B_pp[PP_SLGEN_END] <= (draw_sl_pp[PP_SLGEN_START+4] & sl_method) ? B_sl_mult : B_pp[PP_SLGEN_START+4];
+    // store subtraction based scanlined RGB into pipeline registers
+    R_pp[PP_SLGEN_START+5] <= draw_sl_pp[PP_SLGEN_START+4] ? ((R_pp[PP_SLGEN_START+4] > R_sl_str) ? (R_pp[PP_SLGEN_START+4] - R_sl_str) : 8'h00) : R_pp[PP_SLGEN_START+4];
+    G_pp[PP_SLGEN_START+5] <= draw_sl_pp[PP_SLGEN_START+4] ? ((G_pp[PP_SLGEN_START+4] > G_sl_str) ? (G_pp[PP_SLGEN_START+4] - G_sl_str) : 8'h00) : G_pp[PP_SLGEN_START+4];
+    B_pp[PP_SLGEN_START+5] <= draw_sl_pp[PP_SLGEN_START+4] ? ((B_pp[PP_SLGEN_START+4] > B_sl_str) ? (B_pp[PP_SLGEN_START+4] - B_sl_str) : 8'h00) : B_pp[PP_SLGEN_START+4];
+
+    // Cycle 6
+    R_pp[PP_SLGEN_END] <= (draw_sl_pp[PP_SLGEN_START+5] & sl_method) ? R_sl_mult : R_pp[PP_SLGEN_START+5];
+    G_pp[PP_SLGEN_END] <= (draw_sl_pp[PP_SLGEN_START+5] & sl_method) ? G_sl_mult : G_pp[PP_SLGEN_START+5];
+    B_pp[PP_SLGEN_END] <= (draw_sl_pp[PP_SLGEN_START+5] & sl_method) ? B_sl_mult : B_pp[PP_SLGEN_START+5];
 
     /* ---------- Testpattern / mask / lt_box generation ---------- */
     R_pp[PP_TP_END] <= lt_active ? {8{lt_box_enable_pp[PP_TP_START]}} : (testpattern_enable ? R_vg : (mask_enable_pp[PP_TP_START] ? MASK_R : R_pp[PP_TP_START]));
@@ -640,6 +673,7 @@ assign G_o = G_pp[PP_PL_END];
 assign B_o = B_pp[PP_PL_END];
 assign HSYNC_o = HSYNC_pp[PP_PL_END];
 assign VSYNC_o = VSYNC_pp[PP_PL_END];
+assign CSYNC_o = CSYNC_pp[PP_PL_END];
 assign DE_o = DE_pp[PP_PL_END];
 assign xpos_o = xpos_pp[PP_PL_END];
 assign ypos_o = ypos_pp[PP_PL_END];
