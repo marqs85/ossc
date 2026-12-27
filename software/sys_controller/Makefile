@@ -144,6 +144,7 @@ ELF := sys_controller.elf
 # Paths to C, C++, and assembly source files.
 C_SRCS += av_controller.c
 C_SRCS += src/avconfig.c
+C_SRCS += src/out_clock.c
 C_SRCS += src/utils.c
 C_SRCS += src/controls.c
 ifeq ($(OSDLANG),JP)

@@ -66,6 +66,8 @@ module scanconverter (
     output reg [3:0] y_ctr_shmask,
     input [11:0] shmask_data,
     output reg resync_strobe,
+    input xclk_mode,                    // output clock from 27MHz crystal (see pll_trim.v)
+    output reg signed [9:0] sync_lag,   // lag of output at input frame start (clocks)
     input lt_active,
     input [1:0] lt_mode,
     input emif_br_clk,
@@ -387,13 +389,29 @@ videogen vg0 (
 );
 
 
+// Output position at input frame start. Resync if not within +-128 clocks, or
+// -256..511 clocks in crystal clock mode where the lag is corrected via PLL.
+reg frame_edge, near_start;
+reg signed [12:0] lag;
+wire at_prev = (v_cnt == V_STARTLINE_PREV);
+wire at_cur = (v_cnt == V_STARTLINE);
+// field parity must match the one set by resync
+wire src_ok = ~interlaced_in_i | (((V_INTERLACED ? dst_fid : src_fid) == FID_ODD) == ~at_prev);
+wire lag_ok = near_start & (xclk_mode ? ((lag[12:9] == 4'h0) | (lag[12:8] == 5'h1f)) : // -255...511
+                                        ((lag[12:7] == 6'h0) | (lag[12:7] == 6'h3f))); // -127...127
+
 // Frame change strobe synchronization
 always @(posedge PCLK_OUT_i) begin
     frame_change_sync1_reg <= frame_change_i;
     frame_change_sync2_reg <= frame_change_sync1_reg;
     frame_change_sync3_reg <= frame_change_sync2_reg;
 
-    frame_change_resync <= ~frame_change_sync3_reg & frame_change_sync2_reg & ~(((v_cnt == V_STARTLINE_PREV) & (h_cnt > H_TOTAL-128)) | ((v_cnt == V_STARTLINE) & (h_cnt < 128)));
+    frame_edge <= ~frame_change_sync3_reg & frame_change_sync2_reg;
+    near_start <= (at_prev | at_cur) & (src_ok | ~xclk_mode);
+    lag <= at_prev ? ($signed({1'b0, H_TOTAL}) - $signed({1'b0, h_cnt})) : -$signed({1'b0, h_cnt});
+    frame_change_resync <= frame_edge & ~lag_ok;
+    if (frame_edge)
+        sync_lag <= (lag_ok & xclk_mode) ? lag[9:0] : 10'sd0;
 end
 
 // For field change detection

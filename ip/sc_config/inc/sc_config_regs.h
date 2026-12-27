@@ -112,7 +112,7 @@ typedef union {
         uint8_t shmask_iv_x:4;
         uint8_t shmask_iv_y:4;
         uint8_t panasonic_hack:1;
-        uint32_t misc_rsv:7;
+        uint8_t xclk_trim_l:7;
     } __attribute__((packed, __may_alias__));
     uint32_t data;
 } misc_config_reg;
@@ -141,7 +141,8 @@ typedef union {
         uint8_t sl_iv_y:3;
         uint8_t sl_iv_x:4;
         uint8_t sl_hybr_str:5;
-        uint32_t sl_rsv:2;
+        uint8_t xclk_en:1;
+        uint8_t sl_rsv:1;
     } __attribute__((packed, __may_alias__));
     uint32_t data;
 } sl_config3_reg;
