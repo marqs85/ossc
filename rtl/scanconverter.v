@@ -183,13 +183,15 @@ reg h_avidstart, v_avidstart;
 reg src_fid, dst_fid;
 wire [6:0] panasonic_adjust = (MISC_PANASONIC_HACK & (Y_RPT == 4'h1) & (v_cnt == V_SYNCLEN+V_BACKPORCH+V_ACTIVE-1)) ? 8'd128 : 7'd0;
 
+reg [11:0] xpos;
+reg [10:0] ypos;
 reg [10:0] xpos_lb;
 wire [10:0] xpos_lb_start = (X_OFFSET < 10'sd0) ? 11'd0 : {1'b0, X_OFFSET};
 reg [10:0] ypos_lb, ypos_lb_next;
 reg [3:0] x_ctr;
 reg [3:0] y_ctr;
 reg line_id;
-reg ypos_pp_init, ypos_lb_repeatfirst;
+reg ypos_init, ypos_lb_repeatfirst;
 
 reg sl_method;
 reg [3:0] sl_str, sl_str_q;
@@ -216,8 +218,11 @@ reg HSYNC_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
 reg VSYNC_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
 reg CSYNC_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
 reg DE_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
-reg [11:0] xpos_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
-reg [10:0] ypos_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
+// regenerate X/Y pos at end of pipeline using h/f_avidstart_pp to save resources
+reg [11:0] xpos_regen_pp[PP_TP_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
+reg [10:0] ypos_regen_pp[PP_TP_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
+reg h_avidstart_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
+reg f_avidstart_pp[PP_PL_START:PP_PL_END] /* synthesis ramstyle = "logic" */;
 reg mask_enable_pp[PP_MASK_END:PP_TP_START] /* synthesis ramstyle = "logic" */;
 reg lt_box_enable_pp[PP_MASK_END:PP_TP_START] /* synthesis ramstyle = "logic" */;
 reg draw_sl_pp[(PP_SLGEN_START+1):(PP_SLGEN_END-1)] /* synthesis ramstyle = "logic" */;
@@ -374,8 +379,8 @@ linebuf_top #(
 
 videogen vg0 (
     .pclk           (PCLK_OUT_i),
-    .xpos           (xpos_pp[PP_TP_START]),
-    .ypos           (ypos_pp[PP_TP_START]),
+    .xpos           (xpos_regen_pp[PP_TP_START]),
+    .ypos           (ypos_regen_pp[PP_TP_START]),
     .R_out          (R_vg),
     .G_out          (G_vg),
     .B_out          (B_vg)
@@ -444,7 +449,7 @@ end
 //            1          2         3         4         5         6         7         8         9         10        11        12
 // |----------|----------|---------|---------|---------|---------|---------|---------|---------|---------|---------|---------|
 // | SYNC/DE  |          |         |         |         |         |         |         |         |         |         |         |
-// | X/Y POS  |          |         |         |         |         |         |         |         |         |         |         |
+// | X/Y POS  |          |         |         |         |         |         |         |         |         | X/Y POS |         |
 // |          |   MASK   |         |         |         |         |         |         |         |         |         |         |
 // |          |  LT_BOX  |         |         |         |         |         |         |         |         |         |         |
 // |          | LB_SETUP | LINEBUF |         |         |         |         |         |         |         |         |         |
@@ -464,12 +469,14 @@ always @(posedge PCLK_OUT_i) begin
     else
         VSYNC_pp[1] <= ((v_cnt < V_SYNCLEN-1) | ((v_cnt == V_SYNCLEN-1) & (h_cnt < (H_TOTAL/2)))) ? 1'b0 : 1'b1;
     DE_pp[1] <= (h_cnt >= H_SYNCLEN+H_BACKPORCH) & (h_cnt < H_SYNCLEN+H_BACKPORCH+H_ACTIVE-panasonic_adjust) & (v_cnt >= V_SYNCLEN+V_BACKPORCH) & (v_cnt < V_SYNCLEN+V_BACKPORCH+V_ACTIVE);
+    h_avidstart_pp[1] <= h_avidstart;
+    f_avidstart_pp[1] <= h_avidstart & v_avidstart;
 
     if (h_avidstart) begin
         // Start 1 line before active so that linebuffer can be filled from DRAM in time
         if (v_avidstart) begin
-            ypos_pp[1] <= 11'(-1);
-            ypos_pp_init <= 1'b1;
+            ypos <= 11'(-1);
+            ypos_init <= 1'b1;
             // Bob deinterlace adjusts linebuf start position and y_ctr for even source fields if
             // output is progressive mode (first line is also repeated to avoid masking of missing data).
             // Noninterlace restore as raw output mode is an exception which ignores LM deinterlace mode setting.
@@ -497,10 +504,10 @@ always @(posedge PCLK_OUT_i) begin
             line_id <= ~line_id;
             y_ctr_shmask <= '0;
         end else begin
-            if (ypos_pp[1] != V_ACTIVE) begin
-                ypos_pp[1] <= ypos_pp[1] + 1'b1;
+            if (ypos != V_ACTIVE) begin
+                ypos <= ypos + 1'b1;
 
-                if (ypos_pp_init | (y_ctr == Y_RPT) | (Y_SKIP > 0)) begin
+                if (ypos_init | (y_ctr == Y_RPT) | (Y_SKIP > 0)) begin
                     if (ypos_lb_repeatfirst & (ypos_lb_next < (NUM_LINE_BUFFERS/2))) begin
                         ypos_lb_repeatfirst <= 1'b0;
                     end else begin
@@ -511,29 +518,29 @@ always @(posedge PCLK_OUT_i) begin
                     end
                     ypos_lb <= ypos_lb_next;
                     line_id <= ~line_id;
-                    ypos_pp_init <= 1'b0;
-                    if (!ypos_pp_init)
+                    ypos_init <= 1'b0;
+                    if (!ypos_init)
                         y_ctr <= 0;
                 end else begin
                     y_ctr <= y_ctr + 1'b1;
                 end
-                if (!ypos_pp_init) begin
+                if (!ypos_init) begin
                     y_ctr_sl_pp[1] <= (y_ctr_sl_pp[1] == SL_IV_Y) ? '0 : y_ctr_sl_pp[1] + 1'b1;
                     y_ctr_shmask <= (y_ctr_shmask == MISC_SHMASK_IV_Y) ? '0 : y_ctr_shmask + 1'b1;
                 end
             end
         end
-        xpos_pp[1] <= 0;
+        xpos <= 0;
         xpos_lb <= X_START_LB;
         x_ctr <= 0;
         x_ctr_sl_pp[1] <= 0;
         x_ctr_shmask <= 0;
     end else begin
-        if (xpos_pp[1] != H_ACTIVE) begin
-            xpos_pp[1] <= xpos_pp[1] + 1'b1;
+        if (xpos != H_ACTIVE) begin
+            xpos <= xpos + 1'b1;
         end
 
-        if (xpos_pp[1] >= xpos_lb_start) begin
+        if (xpos >= xpos_lb_start) begin
             if (x_ctr == X_RPT) begin
                 xpos_lb <= xpos_lb + 1'b1;
                 x_ctr <= 0;
@@ -554,8 +561,8 @@ always @(posedge PCLK_OUT_i) begin
         VSYNC_pp[pp_idx] <= VSYNC_pp[pp_idx-1];
         CSYNC_pp[pp_idx] <= CSYNC_pp[pp_idx-1];
         DE_pp[pp_idx] <= DE_pp[pp_idx-1];
-        xpos_pp[pp_idx] <= xpos_pp[pp_idx-1];
-        ypos_pp[pp_idx] <= ypos_pp[pp_idx-1];
+        h_avidstart_pp[pp_idx] <= h_avidstart_pp[pp_idx-1];
+        f_avidstart_pp[pp_idx] <= f_avidstart_pp[pp_idx-1];
     end
     for(pp_idx = PP_PL_START+1; pp_idx <= PP_SLGEN_START; pp_idx = pp_idx+1) begin
         x_ctr_sl_pp[pp_idx] <= x_ctr_sl_pp[pp_idx-1];
@@ -567,21 +574,25 @@ always @(posedge PCLK_OUT_i) begin
         G_pp[pp_idx] <= G_pp[pp_idx-1];
         B_pp[pp_idx] <= B_pp[pp_idx-1];
     end
+    for (pp_idx = PP_TP_START+1; pp_idx <= PP_PL_END; pp_idx = pp_idx+1) begin
+        xpos_regen_pp[pp_idx] <= xpos_regen_pp[pp_idx-1];
+        ypos_regen_pp[pp_idx] <= ypos_regen_pp[pp_idx-1];
+    end
     // XOR-Csync generation with falling edge alignment
     CSYNC_pp[2] <= VSYNC_pp[1] ? HSYNC_pp[1] : CSYNC_pp[1];
 
     /* ---------- Mask / Latency tester overlay enable calculation (1 cycle) ---------- */
-    if (($signed({1'b0, xpos_pp[PP_MASK_START]}) >= X_OFFSET) &
-        ($signed({1'b0, xpos_pp[PP_MASK_START]}) < X_OFFSET+X_SIZE) &
-        ($signed({1'b0, ypos_pp[PP_MASK_START]}) >= Y_OFFSET) &
-        ($signed({1'b0, ypos_pp[PP_MASK_START]}) < Y_OFFSET+Y_SIZE))
+    if (($signed({1'b0, xpos}) >= X_OFFSET) &
+        ($signed({1'b0, xpos}) < X_OFFSET+X_SIZE) &
+        ($signed({1'b0, ypos}) >= Y_OFFSET) &
+        ($signed({1'b0, ypos}) < Y_OFFSET+Y_SIZE))
     begin
         mask_enable_pp[PP_MASK_END] <= 1'b0;
     end else begin
         mask_enable_pp[PP_MASK_END] <= 1'b1;
     end
-    if ((xpos_pp[PP_MASK_START] >= LT_BOX_X_START) & (xpos_pp[PP_MASK_START] < LT_BOX_X_STOP) &
-        (ypos_pp[PP_MASK_START] >= LT_BOX_Y_START) & (ypos_pp[PP_MASK_START] < LT_BOX_Y_STOP))
+    if ((xpos >= LT_BOX_X_START) & (xpos < LT_BOX_X_STOP) &
+        (ypos >= LT_BOX_Y_START) & (ypos < LT_BOX_Y_STOP))
     begin
         lt_box_enable_pp[PP_MASK_END] <= (lt_mode != 0);
     end else begin
@@ -661,6 +672,17 @@ always @(posedge PCLK_OUT_i) begin
     G_pp[PP_SLGEN_END] <= (draw_sl_pp[PP_SLGEN_START+5] & sl_method) ? G_sl_mult : G_pp[PP_SLGEN_START+5];
     B_pp[PP_SLGEN_END] <= (draw_sl_pp[PP_SLGEN_START+5] & sl_method) ? B_sl_mult : B_pp[PP_SLGEN_START+5];
 
+    /* ---------- X/Y position regeneration ---------- */
+    if (h_avidstart_pp[PP_TP_START-1]) begin
+        xpos_regen_pp[PP_TP_START] <= 0;
+        if (f_avidstart_pp[PP_TP_START-1])
+            ypos_regen_pp[PP_TP_START] <= 11'(-1);
+        else if (ypos_regen_pp[PP_TP_START] != V_ACTIVE)
+            ypos_regen_pp[PP_TP_START] <= ypos_regen_pp[PP_TP_START] + 1'b1;
+    end else if (xpos_regen_pp[PP_TP_START] != H_ACTIVE) begin
+        xpos_regen_pp[PP_TP_START] <= xpos_regen_pp[PP_TP_START] + 1'b1;
+    end
+
     /* ---------- Testpattern / mask / lt_box generation ---------- */
     R_pp[PP_TP_END] <= lt_active ? {8{lt_box_enable_pp[PP_TP_START]}} : (testpattern_enable ? R_vg : (mask_enable_pp[PP_TP_START] ? MASK_R : R_pp[PP_TP_START]));
     G_pp[PP_TP_END] <= lt_active ? {8{lt_box_enable_pp[PP_TP_START]}} : (testpattern_enable ? G_vg : (mask_enable_pp[PP_TP_START] ? MASK_G : G_pp[PP_TP_START]));
@@ -675,7 +697,7 @@ assign HSYNC_o = HSYNC_pp[PP_PL_END];
 assign VSYNC_o = VSYNC_pp[PP_PL_END];
 assign CSYNC_o = CSYNC_pp[PP_PL_END];
 assign DE_o = DE_pp[PP_PL_END];
-assign xpos_o = xpos_pp[PP_PL_END];
-assign ypos_o = ypos_pp[PP_PL_END];
+assign xpos_o = xpos_regen_pp[PP_PL_END];
+assign ypos_o = ypos_regen_pp[PP_PL_END];
 
 endmodule
