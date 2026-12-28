@@ -1094,7 +1094,7 @@ void print_vm_stats() {
         sniprintf((char*)osd->osd_array.data[++row][0], OSD_CHAR_COLS, "H/V total:");
         sniprintf((char*)osd->osd_array.data[row][1], OSD_CHAR_COLS, "%-5u %-5u", vmode_out.timings.h_total, vmode_out.timings.v_total);
         sniprintf((char*)osd->osd_array.data[++row][0], OSD_CHAR_COLS, "Output clk src:");
-        sniprintf((char*)osd->osd_array.data[row][1], OSD_CHAR_COLS, (sys_ctrl & PLL_BYPASS) ? "Video ADC H-PLL" : "Crystal");
+        sniprintf((char*)osd->osd_array.data[row][1], OSD_CHAR_COLS, (!(sys_ctrl & VIDGEN_OFF) || (sys_ctrl & XCLK_MODE)) ? "Crystal" : "Video ADC H-PLL");
         row++;
 
         sniprintf((char*)osd->osd_array.data[++row][0], OSD_CHAR_COLS, "Profile:");
