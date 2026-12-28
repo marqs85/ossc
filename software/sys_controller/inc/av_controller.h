@@ -149,6 +149,7 @@ void set_default_c_lc_palette_set();
 void print_vm_stats();
 int latency_test();
 
+void program_mode();
 void update_sc_config();
 
 void invalidate_loaded_arrays();

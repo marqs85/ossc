@@ -66,6 +66,7 @@ wire [31:0] sys_ctrl;
 wire lt_active = sys_ctrl[15];
 wire lt_armed = sys_ctrl[14];
 wire [1:0] lt_mode = sys_ctrl[13:12];
+wire xclk_mode = sys_ctrl[11];  // output clock from 27MHz crystal
 wire tvp_vsync_type = sys_ctrl[10];
 wire pll_bypass = sys_ctrl[9];
 wire remote_event = sys_ctrl[8];
@@ -75,10 +76,9 @@ assign LCD_RS = sys_ctrl[5];
 wire lcd_bl_on = sys_ctrl[4];    //hw_reset_n in v1.2 PCB
 wire [1:0] lcd_bl_time = sys_ctrl[3:2];
 wire enable_sc = sys_ctrl[1];
-wire xclk_mode = sys_ctrl[11];  // output clock from 27MHz crystal
 assign hw_reset_n = sys_ctrl[0];   //HDMI_TX_RST_N in v1.2 PCB
 
-wire [31:0] hv_in_config, hv_in_config2, hv_in_config3, hv_out_config, hv_out_config2, hv_out_config3, xy_out_config, xy_out_config2;
+wire [31:0] hv_in_config, hv_in_config2, hv_in_config3, hv_out_config, hv_out_config2, hv_out_config3, xy_out_config, xy_out_config2, xclk_config;
 wire [31:0] misc_config, sl_config, sl_config2, sl_config3;
 
 wire pll_clkout, pll_clkswitch, pll_locked;
@@ -365,8 +365,8 @@ pll_2x pll_pclk (
 // Output clock trim in crystal clock mode
 pll_trim pll_trim0 (
     .clk(clk27),                    // = pll_scanclk
-    .en(sl_config3[30]),
-    .ff({hv_out_config3[31:24], misc_config[31:25]}),
+    .en(xclk_config[15]),
+    .ff(xclk_config[14:0]),
     .err(sync_lag),
     .phasestep(pll_phasestep),
     .phaseupdown(pll_phaseupdown)
@@ -416,6 +416,7 @@ sys sys_inst(
     .sc_config_0_sc_if_hv_out_config3_o     (hv_out_config3),
     .sc_config_0_sc_if_xy_out_config_o      (xy_out_config),
     .sc_config_0_sc_if_xy_out_config2_o     (xy_out_config2),
+    .sc_config_0_sc_if_xclk_config_o        (xclk_config),
     .sc_config_0_sc_if_misc_config_o        (misc_config),
     .sc_config_0_sc_if_sl_config_o          (sl_config),
     .sc_config_0_sc_if_sl_config2_o         (sl_config2),
@@ -495,7 +496,7 @@ scanconverter #(
     .y_ctr_shmask(y_ctr_shmask),
     .shmask_data(shmask_data),
     .resync_strobe(resync_strobe_i),
-    .xclk_mode(sl_config3[30]),
+    .xclk_mode(xclk_config[15]),
     .sync_lag(sync_lag),
     .lt_active(lt_active),
     .lt_mode(lt_mode_synced),

@@ -131,6 +131,12 @@ const pll_config_t pll_configs[] = { {{0x0d806000, 0x00402010, 0x08800020, 0x000
                                      {{0x04004070, 0x21E0F004, 0x02800020, 0x00080002, 0x00000000}},    // 6x lo-bw (~20-40MHz)
                                      {{0x040040F0, 0x61A0D004, 0x02800020, 0x00080002, 0x00000000}} };  // 2x lo-bw (~75MHz)
 
+// Output clock from the 27MHz crystal (out_clock.c)
+#define PLL_XCLK_CONFIG_ID  15
+static xclk_t xclk;
+static uint8_t xclk_active;
+static int16_t xclk_trim;
+
 volatile sc_regs *sc = (volatile sc_regs*)SC_CONFIG_0_BASE;
 volatile osd_regs *osd = (volatile osd_regs*)OSD_GENERATOR_0_BASE;
 volatile pll_reconfig_regs *pll_reconfig = (volatile pll_reconfig_regs*)PLL_RECONFIG_0_BASE;
@@ -273,27 +279,12 @@ static void pll_make(uint16_t n, uint16_t m, uint16_t c, pll_config_t *cfg) {
     }
 }
 
-// Output clock from the 27MHz crystal (out_clock.c)
-#define PLL_XCLK_CONFIG_ID  15
-static xclk_t xclk;
-static uint8_t xclk_active;
-static int16_t xclk_trim;
-
-// registers sharing bits with the trim value (not readable)
-static hv_config3_reg xclk_hv_out_config3;
-static misc_config_reg xclk_misc_config;
-static sl_config3_reg xclk_sl_config3;
-
 static void xclk_write_trim(uint8_t en) {
-    uint16_t trim = xclk_active ? (uint16_t)xclk_trim : 0;
+    xclk_config_reg xclk_config = {.data=0x00000000};
 
-    xclk_hv_out_config3.h_skip = trim >> 7;
-    xclk_hv_out_config3.h_sample_sel = trim >> 11;
-    xclk_misc_config.xclk_trim_l = trim;
-    xclk_sl_config3.xclk_en = en && xclk_active;
-    sc->hv_out_config3 = xclk_hv_out_config3;
-    sc->misc_config = xclk_misc_config;
-    sc->sl_config3 = xclk_sl_config3;
+    xclk_config.xclk_trim = xclk_active ? (uint16_t)xclk_trim : 0;
+    xclk_config.xclk_en = en && xclk_active;
+    sc->xclk_config = xclk_config;
 }
 
 // no output clock without a source, as with TVP7002 clock
@@ -728,17 +719,15 @@ void update_sc_config()
     sc->hv_in_config3 = hv_in_config3;
     sc->hv_out_config = hv_out_config;
     sc->hv_out_config2 = hv_out_config2;
-    xclk_hv_out_config3 = hv_out_config3;
+    sc->hv_out_config3 = hv_out_config3;
     sc->xy_out_config = xy_out_config;
     sc->xy_out_config2 = xy_out_config2;
-    xclk_misc_config = misc_config;
+    sc->misc_config = misc_config;
     sc->sl_config = sl_config;
     sc->sl_config2 = sl_config2;
-    xclk_sl_config3 = sl_config3;
+    sc->sl_config3 = sl_config3;
     xclk_write_trim(1);
 }
-
-void program_mode();
 
 static void xclk_setup() {
     xclk.fp = (uint32_t)cm.pcnt_field << (cm.progressive ? 6 : 7);
@@ -1104,8 +1093,8 @@ void print_vm_stats() {
         sniprintf((char*)osd->osd_array.data[row][1], OSD_CHAR_COLS, "%-5u %-5u", vmode_out.timings.h_active, vmode_out.timings.v_active);
         sniprintf((char*)osd->osd_array.data[++row][0], OSD_CHAR_COLS, "H/V total:");
         sniprintf((char*)osd->osd_array.data[row][1], OSD_CHAR_COLS, "%-5u %-5u", vmode_out.timings.h_total, vmode_out.timings.v_total);
-        sniprintf((char*)osd->osd_array.data[++row][0], OSD_CHAR_COLS, "Output clock:");
-        sniprintf((char*)osd->osd_array.data[row][1], OSD_CHAR_COLS, xclk_active ? "Crystal" : "Source");
+        sniprintf((char*)osd->osd_array.data[++row][0], OSD_CHAR_COLS, "Output clk src:");
+        sniprintf((char*)osd->osd_array.data[row][1], OSD_CHAR_COLS, (sys_ctrl & PLL_BYPASS) ? "Video ADC H-PLL" : "Crystal");
         row++;
 
         sniprintf((char*)osd->osd_array.data[++row][0], OSD_CHAR_COLS, "Profile:");

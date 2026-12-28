@@ -42,6 +42,7 @@ module sc_config_top(
     output [31:0] hv_out_config3_o,
     output [31:0] xy_out_config_o,
     output [31:0] xy_out_config2_o,
+    output [31:0] xclk_config_o,
     output [31:0] misc_config_o,
     output [31:0] sl_config_o,
     output [31:0] sl_config2_o,
@@ -69,10 +70,11 @@ localparam HV_OUT_CONFIG2_REGNUM = 10'h7;
 localparam HV_OUT_CONFIG3_REGNUM = 10'h8;
 localparam XY_OUT_CONFIG_REGNUM =  10'h9;
 localparam XY_OUT_CONFIG2_REGNUM = 10'ha;
-localparam MISC_CONFIG_REGNUM =    10'hb;
-localparam SL_CONFIG_REGNUM =      10'hc;
-localparam SL_CONFIG2_REGNUM =     10'hd;
-localparam SL_CONFIG3_REGNUM =     10'he;
+localparam XCLK_CONFIG_REGNUM =    10'hb;
+localparam MISC_CONFIG_REGNUM =    10'hc;
+localparam SL_CONFIG_REGNUM =      10'hd;
+localparam SL_CONFIG2_REGNUM =     10'he;
+localparam SL_CONFIG3_REGNUM =     10'hf;
 
 localparam SHMASK_DATA_OFFSET =    10'h100;
 localparam LUMACODE_RAM_OFFSET =   10'h200;
@@ -218,6 +220,7 @@ assign hv_out_config2_o = config_reg[HV_OUT_CONFIG2_REGNUM];
 assign hv_out_config3_o = config_reg[HV_OUT_CONFIG3_REGNUM];
 assign xy_out_config_o = config_reg[XY_OUT_CONFIG_REGNUM];
 assign xy_out_config2_o = config_reg[XY_OUT_CONFIG2_REGNUM];
+assign xclk_config_o = config_reg[XCLK_CONFIG_REGNUM];
 assign misc_config_o = config_reg[MISC_CONFIG_REGNUM];
 assign sl_config_o = config_reg[SL_CONFIG_REGNUM];
 assign sl_config2_o = config_reg[SL_CONFIG2_REGNUM];
