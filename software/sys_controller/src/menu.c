@@ -95,6 +95,7 @@ static const char* const lumacode_mode_desc[] = { "Off", "VIC20", "C64", "Spectr
 static const char* const lumacode_pal_desc[] = { "PAL", "NTSC", c_lc_palette_set.name };
 static const char* const adc_pll_bw_desc[] = { "High", "Medium", "Low", "Ultra low" };
 static const char* const fpga_pll_bw_desc[] = { "High", "Low" };
+static const char* const out_clk_desc[] = { "Video ADC H-PLL", "Crystal" };
 static const char* const palset_type_arr[] = { "Custom .txt", "NES .pal" };
 
 static void sync_vth_disp(alt_u8 v) { sniprintf(menu_row2, LCD_ROW_LEN+1, "%d mV", (v*1127)/100); }
@@ -189,6 +190,7 @@ MENU(menu_sync, P99_PROTECT({ \
     { "H-PLL Post-Coast",                       OPT_AVCONFIG_NUMVALUE,  { .num = { &tc.post_coast,  OPT_NOWRAP, 0, PLL_COAST_MAX, lines_disp } } },
     { "ADC PLL BW",                             OPT_AVCONFIG_SELECTION, { .sel = { &tc.adc_pll_bw,  OPT_WRAP,   SETTING_ITEM(adc_pll_bw_desc) } } },
     { "FPGA PLL BW",                            OPT_AVCONFIG_SELECTION, { .sel = { &tc.fpga_pll_bw, OPT_WRAP,   SETTING_ITEM(fpga_pll_bw_desc) } } },
+    { "Output clk src",                         OPT_AVCONFIG_SELECTION, { .sel = { &tc.out_clk,     OPT_WRAP,   SETTING_ITEM(out_clk_desc) } } },
 }))
 
 MENU(menu_lm, P99_PROTECT({ \

@@ -154,6 +154,7 @@ add_interface_port sc_if hv_out_config2_o hv_out_config2_o Output 32
 add_interface_port sc_if hv_out_config3_o hv_out_config3_o Output 32
 add_interface_port sc_if xy_out_config_o xy_out_config_o Output 32
 add_interface_port sc_if xy_out_config2_o xy_out_config2_o Output 32
+add_interface_port sc_if xclk_config_o xclk_config_o Output 32
 add_interface_port sc_if misc_config_o misc_config_o Output 32
 add_interface_port sc_if sl_config_o sl_config_o Output 32
 add_interface_port sc_if sl_config2_o sl_config2_o Output 32

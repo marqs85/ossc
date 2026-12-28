@@ -258,6 +258,7 @@ set_global_assignment -name QIP_FILE sys/synthesis/sys.qip
 set_global_assignment -name QIP_FILE software/sys_controller/mem_init/meminit.qip
 set_global_assignment -name QIP_FILE rtl/linebuf.qip
 set_global_assignment -name QIP_FILE rtl/char_rom.qip
+set_global_assignment -name VERILOG_FILE rtl/pll_trim.v
 set_global_assignment -name QIP_FILE rtl/pll_2x.qip
 set_global_assignment -name QIP_FILE rtl/lpm_mult_8x5_9.qip
 set_global_assignment -name QIP_FILE rtl/lpm_mult_sl.qip

@@ -108,6 +108,7 @@ typedef struct {
     alt_u8 panasonic_hack;
     alt_u8 o480p_pbox;
     alt_u8 hdmi_pr2x_disable;
+    alt_u8 out_clk;
 
     /* Postprocessing settings */
     alt_u8 sl_mode;

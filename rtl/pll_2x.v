@@ -43,12 +43,16 @@ module pll_2x (
 	configupdate,
 	inclk0,
 	inclk1,
+	phasecounterselect,
+	phasestep,
+	phaseupdown,
 	scanclk,
 	scanclkena,
 	scandata,
 	activeclock,
 	c0,
 	locked,
+	phasedone,
 	scandataout,
 	scandone);
 
@@ -57,12 +61,16 @@ module pll_2x (
 	input	  configupdate;
 	input	  inclk0;
 	input	  inclk1;
+	input	[2:0]  phasecounterselect;
+	input	  phasestep;
+	input	  phaseupdown;
 	input	  scanclk;
 	input	  scanclkena;
 	input	  scandata;
 	output	  activeclock;
 	output	  c0;
 	output	  locked;
+	output	  phasedone;
 	output	  scandataout;
 	output	  scandone;
 `ifndef ALTERA_RESERVED_QIS
@@ -71,6 +79,9 @@ module pll_2x (
 	tri0	  areset;
 	tri0	  clkswitch;
 	tri0	  configupdate;
+	tri0	[2:0]  phasecounterselect;
+	tri0	  phasestep;
+	tri0	  phaseupdown;
 	tri0	  scanclkena;
 	tri0	  scandata;
 `ifndef ALTERA_RESERVED_QIS
@@ -118,10 +129,10 @@ module pll_2x (
 				.fref (),
 				.icdrclk (),
 				.pfdena (1'b1),
-				.phasecounterselect ({4{1'b1}}),
-				.phasedone (),
-				.phasestep (1'b1),
-				.phaseupdown (1'b1),
+				.phasecounterselect (phasecounterselect),
+				.phasedone (phasedone),
+				.phasestep (phasestep),
+				.phaseupdown (phaseupdown),
 				.pllena (1'b1),
 				.scanaclr (1'b0),
 				.scanread (1'b0),
@@ -156,10 +167,10 @@ module pll_2x (
 		altpll_component.port_inclk1 = "PORT_USED",
 		altpll_component.port_locked = "PORT_USED",
 		altpll_component.port_pfdena = "PORT_UNUSED",
-		altpll_component.port_phasecounterselect = "PORT_UNUSED",
-		altpll_component.port_phasedone = "PORT_UNUSED",
-		altpll_component.port_phasestep = "PORT_UNUSED",
-		altpll_component.port_phaseupdown = "PORT_UNUSED",
+		altpll_component.port_phasecounterselect = "PORT_USED",
+		altpll_component.port_phasedone = "PORT_USED",
+		altpll_component.port_phasestep = "PORT_USED",
+		altpll_component.port_phaseupdown = "PORT_USED",
 		altpll_component.port_pllena = "PORT_UNUSED",
 		altpll_component.port_scanaclr = "PORT_UNUSED",
 		altpll_component.port_scanclk = "PORT_USED",
@@ -189,6 +200,7 @@ module pll_2x (
 		altpll_component.self_reset_on_loss_lock = "OFF",
 		altpll_component.switch_over_type = "MANUAL",
 		altpll_component.width_clock = 5,
+		altpll_component.width_phasecounterselect = 3,
 `ifdef NO_PLI
 		altpll_component.scan_chain_mif_file = "pll_2x.rif"
 `else
@@ -249,7 +261,7 @@ endmodule
 // Retrieval info: PRIVATE: OUTPUT_FREQ_MODE0 STRING "0"
 // Retrieval info: PRIVATE: OUTPUT_FREQ_UNIT0 STRING "MHz"
 // Retrieval info: PRIVATE: PHASE_RECONFIG_FEATURE_ENABLED STRING "1"
-// Retrieval info: PRIVATE: PHASE_RECONFIG_INPUTS_CHECK STRING "0"
+// Retrieval info: PRIVATE: PHASE_RECONFIG_INPUTS_CHECK STRING "1"
 // Retrieval info: PRIVATE: PHASE_SHIFT0 STRING "0.00000000"
 // Retrieval info: PRIVATE: PHASE_SHIFT_STEP_ENABLED_CHECK STRING "0"
 // Retrieval info: PRIVATE: PHASE_SHIFT_UNIT0 STRING "deg"
@@ -307,10 +319,10 @@ endmodule
 // Retrieval info: CONSTANT: PORT_INCLK1 STRING "PORT_USED"
 // Retrieval info: CONSTANT: PORT_LOCKED STRING "PORT_USED"
 // Retrieval info: CONSTANT: PORT_PFDENA STRING "PORT_UNUSED"
-// Retrieval info: CONSTANT: PORT_PHASECOUNTERSELECT STRING "PORT_UNUSED"
-// Retrieval info: CONSTANT: PORT_PHASEDONE STRING "PORT_UNUSED"
-// Retrieval info: CONSTANT: PORT_PHASESTEP STRING "PORT_UNUSED"
-// Retrieval info: CONSTANT: PORT_PHASEUPDOWN STRING "PORT_UNUSED"
+// Retrieval info: CONSTANT: PORT_PHASECOUNTERSELECT STRING "PORT_USED"
+// Retrieval info: CONSTANT: PORT_PHASEDONE STRING "PORT_USED"
+// Retrieval info: CONSTANT: PORT_PHASESTEP STRING "PORT_USED"
+// Retrieval info: CONSTANT: PORT_PHASEUPDOWN STRING "PORT_USED"
 // Retrieval info: CONSTANT: PORT_PLLENA STRING "PORT_UNUSED"
 // Retrieval info: CONSTANT: PORT_SCANACLR STRING "PORT_UNUSED"
 // Retrieval info: CONSTANT: PORT_SCANCLK STRING "PORT_USED"

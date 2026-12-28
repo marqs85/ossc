@@ -104,6 +104,15 @@ typedef union {
 
 typedef union {
     struct {
+        uint16_t xclk_trim:15;
+        uint8_t xclk_en:1;
+        uint16_t xclk_rsv:16;
+    } __attribute__((packed, __may_alias__));
+    uint32_t data;
+} xclk_config_reg;
+
+typedef union {
+    struct {
         uint8_t mask_br:4;
         uint8_t mask_color:3;
         uint8_t reverse_lpf:5;
@@ -112,7 +121,7 @@ typedef union {
         uint8_t shmask_iv_x:4;
         uint8_t shmask_iv_y:4;
         uint8_t panasonic_hack:1;
-        uint32_t misc_rsv:7;
+        uint8_t misc_rsv:7;
     } __attribute__((packed, __may_alias__));
     uint32_t data;
 } misc_config_reg;
@@ -141,7 +150,7 @@ typedef union {
         uint8_t sl_iv_y:3;
         uint8_t sl_iv_x:4;
         uint8_t sl_hybr_str:5;
-        uint32_t sl_rsv:2;
+        uint8_t sl_rsv:2;
     } __attribute__((packed, __may_alias__));
     uint32_t data;
 } sl_config3_reg;
@@ -168,6 +177,7 @@ typedef struct {
     hv_config3_reg hv_out_config3;
     xy_config_reg xy_out_config;
     xy_config2_reg xy_out_config2;
+    xclk_config_reg xclk_config;
     misc_config_reg misc_config;
     sl_config_reg sl_config;
     sl_config2_reg sl_config2;
