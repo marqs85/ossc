@@ -71,7 +71,7 @@ int fw_update(char *dirname, char *filename) {
     int retval;
     unsigned bytes_read, bytes_to_copy;
     uint32_t crcval, hdr_len, btn_vec;
-    uint32_t cluster_idx[100]; // enough for >=4kB cluster size
+    uint32_t cluster_idx[120]; // enough for >=4kB cluster size
     uint16_t fs_csize, fs_startsec, cl_iter, cl_soffs;
     uint32_t flash_addr;
 
