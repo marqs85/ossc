@@ -102,6 +102,7 @@ typedef struct {
     uint8_t osd_status_timeout;
     uint8_t osd_highlight_color;
     uint8_t phase_hotkey_enable;
+    uint8_t alt_fw_autoload;
 } settings_t;
 
 typedef struct {

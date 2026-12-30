@@ -981,6 +981,7 @@ void set_default_c_lc_palette_set() {
 int init_hw()
 {
     alt_u32 chiprev;
+    int autoload_cancelled = 0;
 
     // Reset hardware
     IOWR_ALTERA_AVALON_PIO_DATA(PIO_0_BASE, AV_RESET_N|LCD_BL);
@@ -1060,6 +1061,22 @@ int init_hw()
 
     update_settings(1);
 
+    // if alt fw autoload enabled, load it in 3sec if no key pressed
+    if (cs.alt_fw_autoload) {
+        strncpy(row1, "Autoload alt fw", LCD_ROW_LEN+1);
+        strncpy(row2, "AnyKey to cancel", LCD_ROW_LEN+1);
+        ui_disp_status(1);
+
+        while ((alt_timestamp()/TIMER_0_FREQ) < 3) {
+            if ((IORD_ALTERA_AVALON_PIO_DATA(PIO_1_BASE) & (RC_MASK|PB_MASK)) != PB_MASK) {
+                autoload_cancelled = 1;
+                break;
+            }
+        }
+        if (!autoload_cancelled)
+            fw_init_secondary();
+    }
+
     // Setup test pattern
     get_vmode(VMODE_480p, &vmode_in, &vmode_out, &vm_conf);
     update_sc_config();
@@ -1076,6 +1093,7 @@ int init_hw()
 
 void print_vm_stats() {
     int row = 0;
+    alt_timestamp_type tstamp = alt_timestamp();
 
     if (!menu_active) {
         memset((void*)osd->osd_array.data, 0, sizeof(osd_char_array));
@@ -1103,6 +1121,8 @@ void print_vm_stats() {
         sniprintf((char*)osd->osd_array.data[row][1], OSD_CHAR_COLS, "%u.%.2u" FW_SUFFIX, FW_VER_MAJOR, FW_VER_MINOR);
         sniprintf((char*)osd->osd_array.data[++row][0], OSD_CHAR_COLS, "FW date:");
         sniprintf((char*)osd->osd_array.data[row][1], OSD_CHAR_COLS, __DATE__);
+        sniprintf((char*)osd->osd_array.data[++row][0], OSD_CHAR_COLS, "Uptime:");
+        sniprintf((char*)osd->osd_array.data[row][1], OSD_CHAR_COLS, "%luh %lumin", (uint32_t)((tstamp/TIMER_0_FREQ)/3600), ((uint32_t)((tstamp/TIMER_0_FREQ)/60) % 60));
 
         osd->osd_config.status_refresh = 1;
         osd->osd_row_color.mask = 0;
@@ -1469,17 +1489,6 @@ int main(int argc, char **argv, char **envp)
         xclk_check();
 
         while (alt_timestamp() < start_ts + MAINLOOP_INTERVAL_US*(TIMER_0_FREQ/1000000)) {}
-
-        // restart timer if past half-range
-        if ((start_ts > 0x7fffffff) && !SPI_Timer_Status()) {
-            alt_timestamp_start();
-            SPI_Timer_Off();
-            if (auto_input_timestamp > start_ts)
-                auto_input_timestamp -= start_ts;
-            else
-                auto_input_timestamp = 0;
-            //printf("Timer restart\n");
-        }
     }
 
     return 0;

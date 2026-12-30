@@ -9,7 +9,7 @@
 
 extern alt_u32 sys_ctrl;
 
-alt_u32 sd_timer_ts;
+alt_timestamp_type sd_timer_ts;
 
 void SPI_Init (void) {
     I2C_init(SD_SPI_BASE,ALT_CPU_FREQ,400000);

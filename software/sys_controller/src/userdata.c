@@ -69,6 +69,7 @@ const ude_item_map ude_initcfg_items[] = {
     UDE_ITEM(11, 120, ts.osd_highlight_color),
     UDE_ITEM(12, 120, ts.phase_hotkey_enable),
     UDE_ITEM(13, 122, last_input),
+    UDE_ITEM(14, 123, ts.alt_fw_autoload),
 };
 
 const ude_item_map ude_profile_items[] = {
